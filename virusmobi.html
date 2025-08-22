@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Замедлить телефон</title>
+  <style>
+    :root{
+      --bg:#0e0f12;
+      --panel:#17191f;
+      --text:#e6e6e6;
+      --muted:#bdbdbd;       /* светло-серый */
+      --ok:#90ee90;          /* светло-зелёный */
+      --red:#ff7f7f;         /* светло-красная кнопка */
+      --blue:#6fbaff;        /* светло-синяя кнопка */
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+    *{box-sizing:border-box}
+    html,body{
+      height:100%;
+      margin:0;
+      background: radial-gradient(1200px 800px at 50% -200px, #14161c 0%, var(--bg) 60%);
+      color:var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Inter, "Noto Sans", Arial, sans-serif;
+    }
+    .wrap{
+      min-height:100%;
+      display:grid;
+      grid-template-rows:auto 1fr auto;
+    }
+    /* Статус вверху справа */
+    .status{
+      display:flex;
+      justify-content:flex-end;
+      padding:16px 20px;
+      font-weight:700;
+      letter-spacing:.08em;
+      user-select:none;
+    }
+    .status .badge{
+      color:var(--muted); /* OFFLINE по умолчанию */
+      transition: color .2s ease;
+    }
+    .status.online .badge{ color:var(--ok); }
+
+    /* Центр экрана */
+    main{
+      display:grid;
+      place-items:center;
+      padding:24px;
+    }
+    .card{
+      width:min(520px, 94vw);
+      background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.00));
+      border:1px solid rgba(255,255,255,.06);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding:24px;
+    }
+    .title{
+      text-align:center;
+      font-size:20px;
+      color:#9aa3b2;
+      margin:0 0 18px;
+      letter-spacing:.08em;
+    }
+    .field{
+      display:flex;
+      gap:10px;
+      margin:8px 0 16px;
+    }
+    input[type="tel"]{
+      flex:1;
+      background:var(--panel);
+      border:1px solid rgba(255,255,255,.08);
+      color:var(--text);
+      padding:14px 14px;
+      border-radius:12px;
+      outline:none;
+      font-size:16px;
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    input[type="tel"]::placeholder{ color:#7c8597; }
+    input[type="tel"]:focus{
+      border-color:#2e7dd6;
+      box-shadow:0 0 0 3px rgba(111,186,255,.2);
+    }
+
+    .buttons{
+      display:flex;
+      gap:12px;
+      margin-top:6px;
+    }
+    button{
+      appearance:none;
+      border:none;
+      padding:12px 16px;
+      font-size:16px;
+      font-weight:700;
+      border-radius:12px;
+      cursor:pointer;
+      transition: transform .05s ease, filter .15s ease, opacity .2s ease;
+      color:#0a0a0a;
+    }
+    button:active{ transform: translateY(1px); }
+
+    .btn-red{ background:var(--red); }
+    .btn-blue{ background:var(--blue); }
+
+    button:disabled{
+      opacity:.6;
+      cursor:not-allowed;
+      transform:none;
+    }
+
+    .msg{
+      margin-top:16px;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.08);
+      padding:12px 14px;
+      border-radius:12px;
+      min-height:48px;
+      line-height:1.35;
+      color:#cfd6e4;
+    }
+
+    /* Низ экрана */
+    footer{
+      display:grid;
+      place-items:center;
+      padding:16px;
+      color:#929fb4;
+      letter-spacing:.12em;
+      font-weight:800;
+      user-select:none;
+    }
+
+    /* Модальное окно подтверждения */
+    .modal-backdrop{
+      position:fixed; inset:0;
+      background: rgba(0,0,0,.6);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      z-index:50;
+    }
+    .modal{
+      width:min(520px, 94vw);
+      background: var(--panel);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:16px;
+      box-shadow: var(--shadow);
+      padding:20px;
+    }
+    .modal h3{
+      margin:0 0 10px;
+      font-size:18px;
+      color:#e9eef8;
+    }
+    .modal p{
+      margin:0 0 16px;
+      color:#cfd6e4;
+    }
+    .modal .row{
+      display:flex;
+      gap:10px;
+      justify-content:flex-end;
+    }
+    .modal .btn-yes{
+      background: var(--red);
+      font-weight:800;
+    }
+    .modal .btn-no{
+      background: #e0e0e0;
+      color:#111;
+      font-weight:800;
+    }
+
+    /* Небольшой индикатор обратного отсчёта */
+    .countdown{
+      display:none;
+      margin-top:10px;
+      font-variant-numeric: tabular-nums;
+      color:#e9eef8;
+      font-weight:800;
+      letter-spacing:.03em;
+    }
+    .countdown.visible{ display:block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Верхний статус -->
+    <header class="status" id="statusBar" aria-live="polite">
+      <div class="badge" id="statusText">OFFLINE</div>
+    </header>
+
+    <!-- Центр / Карточка игры -->
+    <main>
+      <section class="card" role="region" aria-label="Командная панель">
+        <h2 class="title">ЗАМЕДЛИТЬ ТЕЛЕФОН</h2>
+
+        <label class="sr-only" for="phone" style="position:absolute;left:-9999px;">Номер телефона</label>
+        <div class="field">
+          <input id="phone" type="tel" inputmode="tel" autocomplete="tel"
+                 placeholder="Введите номер телефона" />
+        </div>
+
+        <div class="buttons">
+          <button id="btnVirus" class="btn-red">Вирус</button>
+          <button id="btnDelete" class="btn-blue">Удалить</button>
+        </div>
+
+        <div id="countdown" class="countdown" aria-live="assertive"></div>
+
+        <div class="msg" id="message" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <!-- Низ -->
+    <footer>
+      ХАКЕР v2.0
+    </footer>
+  </div>
+
+  <!-- Модальное подтверждение -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <h3 id="modalTitle">Подтверждение</h3>
+      <p id="modalText">
+        Установить связь с данным телефонным номером и инфицировать его вирусом замедления?
+      </p>
+      <div class="row">
+        <button id="btnNo" class="btn-no">Нет</button>
+        <button id="btnYes" class="btn-yes">Да</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const statusBar = document.getElementById('statusBar');
+    const statusText = document.getElementById('statusText');
+    const phoneInput = document.getElementById('phone');
+    const btnVirus = document.getElementById('btnVirus');
+    const btnDelete = document.getElementById('btnDelete');
+    const message = document.getElementById('message');
+    const countdownEl = document.getElementById('countdown');
+
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const btnYes = document.getElementById('btnYes');
+    const btnNo = document.getElementById('btnNo');
+
+    let ticking = null; // id setInterval
+    let remaining = 0;  // сек до конца
+
+    function setStatus(isOnline){
+      statusBar.classList.toggle('online', isOnline);
+      statusText.textContent = isOnline ? 'ONLINE' : 'OFFLINE';
+      statusText.style.color = isOnline ? 'var(--ok)' : 'var(--muted)';
+    }
+
+    function setMessage(text){
+      message.textContent = text || '';
+    }
+
+    function setButtonsDisabled(disabled){
+      btnVirus.disabled = disabled;
+      btnDelete.disabled = disabled;
+      phoneInput.disabled = disabled;
+    }
+
+    function showModal(){
+      modalBackdrop.style.display = 'flex';
+      // фокус на "Да"
+      setTimeout(()=>btnYes.focus(), 0);
+    }
+    function hideModal(){
+      modalBackdrop.style.display = 'none';
+    }
+
+    function startCountdown(seconds, onDone){
+      clearInterval(ticking);
+      remaining = seconds;
+      updateCountdownLabel();
+      countdownEl.classList.add('visible');
+      setButtonsDisabled(true);
+
+      ticking = setInterval(()=>{
+        remaining--;
+        updateCountdownLabel();
+        if(remaining <= 0){
+          clearInterval(ticking);
+          ticking = null;
+          countdownEl.classList.remove('visible');
+          setButtonsDisabled(false);
+          onDone?.();
+        }
+      }, 1000);
+    }
+
+    function updateCountdownLabel(){
+      const s = String(remaining).padStart(2,'0');
+      countdownEl.textContent = `Обратный отсчёт: 00:${s}`;
+    }
+
+    // Кнопка "Вирус" — подтверждение
+    btnVirus.addEventListener('click', ()=>{
+      setMessage('');
+      showModal();
+    });
+
+    // Модалка: Нет — очистить ввод
+    btnNo.addEventListener('click', ()=>{
+      hideModal();
+      phoneInput.value = '';
+      setMessage('Все действия отменены.');
+    });
+
+    // Модалка: Да — 15 сек, затем ONLINE + сообщение
+    btnYes.addEventListener('click', ()=>{
+      hideModal();
+      startCountdown(15, ()=>{
+        setStatus(true); // ONLINE, светло-зелёный
+        setMessage(
+          'Данный телефон инфицирован вирусом замедления. ' +
+          'Операционная система и все приложения в данном телефоне будут работать медленно с возникновением ошибок.'
+        );
+      });
+    });
+
+    // Кнопка "Удалить" — 10 сек, затем OFFLINE + сообщение
+    btnDelete.addEventListener('click', ()=>{
+      setMessage('');
+      startCountdown(10, ()=>{
+        setStatus(false); // OFFLINE, светло-серый
+        setMessage('Действие с вирусом замедления удалён с данного телефона');
+      });
+    });
+
+    // Начальный статус
+    setStatus(false);
+    setMessage('');
+  </script>
+</body>
+</html>
